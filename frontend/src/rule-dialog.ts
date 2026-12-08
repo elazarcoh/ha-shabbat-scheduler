@@ -75,34 +75,58 @@ export class ShabbatRuleDialog extends LitElement {
       flex-direction: column;
       background: var(--card-background-color, #fff);
       color: var(--primary-text-color, #111);
-      border-radius: 12px;
-      inline-size: min(30rem, 94vw);
+      border-radius: 20px;
+      inline-size: min(32rem, 94vw);
       max-block-size: 90vh;
       overflow: hidden;
       box-shadow: 0 8px 32px rgba(0, 0, 0, 0.25);
     }
     .head {
-      padding-block: 16px 8px;
+      padding-block: 18px 6px;
       padding-inline: 20px;
-      border-block-end: 1px solid var(--divider-color, #e0e0e0);
     }
-    h2 { margin: 0; font-size: 1.2em; font-weight: 500; }
+    h2 { margin: 0; font-size: 1.35em; font-weight: 600; }
     .content {
       flex: 1;
       min-block-size: 0;
-      overflow: auto;
-      padding-block: 4px 16px;
-      padding-inline: 20px;
+      overflow-y: auto;
+      /* Never sideways: anything wider than the panel is a bug to fix
+         where it is, not a reason to make the whole dialog pan. */
+      overflow-x: hidden;
+      padding-block: 0 16px;
+      padding-inline: 16px;
     }
-    .section { padding-block: 12px; }
-    .section + .section { border-block-start: 1px solid var(--divider-color, #e0e0e0); }
+    /* Each section is a soft card on the panel, so "when", "what", "only
+       if" and "options" read as four separate steps rather than one
+       long form split by hairlines. */
+    .section {
+      margin-block: 12px;
+      padding-block: 12px 14px;
+      padding-inline: 14px;
+      border-radius: 16px;
+      /* Halfway to the card colour: the plain secondary background is
+         a heavy grey slab in the light theme. */
+      background: color-mix(in srgb, var(--secondary-background-color, #f4f4f4) 60%, var(--card-background-color, #fff));
+    }
     .section-title {
-      margin-block: 0 8px;
-      font-size: 0.75em;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      margin-block: 0 10px;
+      font-size: 0.95em;
       font-weight: 600;
-      letter-spacing: 0.06em;
-      text-transform: uppercase;
-      color: var(--secondary-text-color, #666);
+      color: var(--primary-text-color, #111);
+    }
+    .section-title ha-icon {
+      --mdc-icon-size: 18px;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      inline-size: 30px;
+      block-size: 30px;
+      border-radius: 50%;
+      color: var(--primary-color, #03a9f4);
+      background: color-mix(in srgb, var(--primary-color, #03a9f4) 16%, transparent);
     }
     /* Label above its control: no 7em label column eating a phone's
        width. Toggles are the exception - label left, switch right. */
@@ -113,11 +137,14 @@ export class ShabbatRuleDialog extends LitElement {
     /* Day and time side by side - together they ARE "when". */
     .when {
       display: grid;
-      grid-template-columns: minmax(6.5em, 1fr) auto;
+      /* Both columns may shrink: \`auto\` let a 12-hour time picker (with
+         its AM/PM menu) grow past the panel's edge. */
+      grid-template-columns: minmax(5.5em, 1fr) minmax(0, 2fr);
       gap: 12px;
       align-items: end;
     }
-    .when .field { margin-block: 0; }
+    .when .field { margin-block: 0; min-inline-size: 0; }
+    .when ha-selector { display: block; min-inline-size: 0; }
     /* Match Home Assistant's own text field height, so the select and
        the time picker beside it line up. */
     .when select { min-block-size: 56px; }
@@ -128,7 +155,7 @@ export class ShabbatRuleDialog extends LitElement {
       padding-block: 6px;
       padding-inline: 10px;
       border: 1px solid var(--divider-color, #c8c8c8);
-      border-radius: 8px;
+      border-radius: 10px;
       background: var(--card-background-color, #fff);
       color: inherit;
       inline-size: 100%;
@@ -156,6 +183,7 @@ export class ShabbatRuleDialog extends LitElement {
       padding-inline: 8px;
     }
     .actions .delete { color: var(--error-color, #d64545); }
+    .actions .save, .actions .cancel { border-radius: 999px; min-block-size: 44px; }
     .actions .save {
       background: var(--primary-color, #03a9f4);
       border-color: var(--primary-color, #03a9f4);
@@ -495,7 +523,7 @@ export class ShabbatRuleDialog extends LitElement {
             </div>
 
             <div class="section">
-            <h3 class="section-title">${t(this.language, 'section_action')}</h3>
+            <h3 class="section-title"><ha-icon icon="mdi:lightning-bolt"></ha-icon>${t(this.language, 'section_action')}</h3>
 
             <!-- \`data: … ?? {}\` below is on purpose, and it must NOT
                  become "preserve the old data" the way the defaults
@@ -532,7 +560,7 @@ export class ShabbatRuleDialog extends LitElement {
             </div>
 
             <div class="section">
-            <h3 class="section-title">${t(this.language, 'section_conditions')}</h3>
+            <h3 class="section-title"><ha-icon icon="mdi:filter-variant"></ha-icon>${t(this.language, 'section_conditions')}</h3>
 
             <shabbat-condition-editor
               .value=${this._form.condition}
@@ -552,7 +580,7 @@ export class ShabbatRuleDialog extends LitElement {
             </div>
 
             <div class="section">
-            <h3 class="section-title">${t(this.language, 'section_options')}</h3>
+            <h3 class="section-title"><ha-icon icon="mdi:tune-variant"></ha-icon>${t(this.language, 'section_options')}</h3>
             ${this._enabledField()}
 
             <shabbat-replay-editor
@@ -634,7 +662,7 @@ export class ShabbatRuleDialog extends LitElement {
                 </button>`
               : nothing}
             <span class="spacer"></span>
-            <button @click=${() => this.dispatchEvent(new CustomEvent('dialog-close'))}>
+            <button class="cancel" @click=${() => this.dispatchEvent(new CustomEvent('dialog-close'))}>
               ${t(this.language, 'cancel')}
             </button>
             ${this.canWrite

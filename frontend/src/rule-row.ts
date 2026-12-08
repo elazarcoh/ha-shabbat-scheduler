@@ -33,23 +33,75 @@ export class ShabbatRuleRow extends LitElement {
   static LONG_PRESS_MS = 500;
 
   static override styles = css`
+    /* Each rule is a soft tile: time | what | switch, with the rule's
+       colour as a stripe on the start edge instead of a 10px dot. A grid
+       rather than the old wrapping flex row, so a long name or summary
+       wraps inside its own column and never pushes the switch onto a
+       line of its own - which is what made the phone layout look
+       scattered. */
     .row {
-      display: flex;
+      --rule-color: transparent;
+      position: relative;
+      overflow: hidden;
+      display: grid;
+      grid-template-columns: auto minmax(0, 1fr) auto;
+      column-gap: 14px;
+      row-gap: 2px;
       align-items: center;
-      gap: 12px;
-      padding-block: 8px;
-      padding-inline: 4px;
-      border-block-end: 1px solid var(--divider-color, #e0e0e0);
+      margin-block: 8px;
+      padding-block: 12px;
+      padding-inline: 14px 12px;
+      border-radius: 14px;
+      /* Halfway to the card colour: the plain secondary background is
+         a heavy grey slab in the light theme. */
+      background: color-mix(in srgb, var(--secondary-background-color, #f4f4f4) 60%, var(--card-background-color, #fff));
+      transition: background 0.15s ease, transform 0.1s ease;
     }
-    .row.disabled { opacity: 0.5; }
-    .dot { inline-size: 10px; block-size: 10px; border-radius: 50%; flex: none; }
-    .time { font-variant-numeric: tabular-nums; min-inline-size: 3.5em; }
-    .body { flex: 1; min-inline-size: 0; }
-    .title { font-weight: 500; }
+    .row:hover { background: color-mix(in srgb, var(--secondary-background-color, #f4f4f4) 85%, var(--primary-color, #03a9f4)); }
+    .row:active { transform: scale(0.99); }
+    /* The rule's own colour, if it has one, as a straight bar on the
+       start edge (a coloured border would curve round the corners). */
+    .row::before {
+      content: '';
+      position: absolute;
+      inset-block: 0;
+      inset-inline-start: 0;
+      inline-size: 5px;
+      background: var(--rule-color);
+    }
+    .row.disabled { opacity: 0.55; }
+    .row.disabled .time { text-decoration: line-through; text-decoration-thickness: 1px; }
+    .dot { display: none; }
+    .time {
+      grid-column: 1;
+      grid-row: 1;
+      font-variant-numeric: tabular-nums;
+      font-size: 1.3em;
+      font-weight: 600;
+      letter-spacing: 0.01em;
+      align-self: start;
+      line-height: 1.3;
+    }
+    .body { grid-column: 2; grid-row: 1 / span 2; min-inline-size: 0; }
+    .row-toggle { grid-column: 3; grid-row: 1; flex: none; }
+    .tag {
+      grid-column: 1;
+      grid-row: 2;
+      align-self: start;
+      font-size: 0.75em;
+      color: var(--secondary-text-color, #666);
+    }
+    .conflict { grid-column: 3; grid-row: 2; justify-self: center; color: var(--warning-color, #d9822b); }
+    .title { font-weight: 500; line-height: 1.35; }
     .brief {
       color: var(--secondary-text-color, #666);
-      font-size: 0.9em;
+      font-size: 0.85em;
+      line-height: 1.4;
       overflow-wrap: anywhere;
+      display: -webkit-box;
+      -webkit-line-clamp: 2;
+      -webkit-box-orient: vertical;
+      overflow: hidden;
     }
     /* A rule with no name has no .title to caption, so .brief takes
        over its exact look instead of staying a small, grey second line
@@ -60,46 +112,40 @@ export class ShabbatRuleRow extends LitElement {
       font-size: 1em;
       font-weight: 500;
     }
-    .conflict { color: var(--warning-color, #d9822b); flex: none; }
-    /* Inline and always visible - see the note on render(). */
+    /* Inline and always visible: there is no hover on the wall tablet
+       this card is built for, so a tooltip would show nobody anything. */
+    .conflict-detail, .last-outcome, .row-error {
+      font-size: 0.8em;
+      overflow-wrap: anywhere;
+      margin-block-start: 6px;
+      padding-block: 3px;
+      padding-inline: 8px;
+      border-radius: 8px;
+      inline-size: fit-content;
+      max-inline-size: 100%;
+      box-sizing: border-box;
+    }
     .conflict-detail {
       color: var(--warning-color, #d9822b);
-      font-size: 0.85em;
-      overflow-wrap: anywhere;
-      margin-block-start: 2px;
+      background: color-mix(in srgb, var(--warning-color, #d9822b) 14%, transparent);
     }
-    /* Inline and always visible, for the same reason .conflict-detail is:
-       there is no hover on the wall tablet this card is built for, so a
-       tooltip would show nobody anything. */
     .last-outcome {
-      font-size: 0.85em;
       color: var(--secondary-text-color, #666);
-      overflow-wrap: anywhere;
-      margin-block-start: 2px;
+      background: color-mix(in srgb, var(--secondary-text-color, #666) 12%, transparent);
     }
-    /* Not red: a rule that did not run is not an error in the card, and
-       the conflict warning colour is already taken. Distinct enough to
-       find while scanning, quiet enough not to shout on every row. */
-    .last-outcome.bad { color: var(--error-color, #c62828); }
+    /* Not the warning colour: a rule that did not run is not an error in
+       the card, and the conflict warning colour is already taken. */
+    .last-outcome.bad {
+      color: var(--error-color, #c62828);
+      background: color-mix(in srgb, var(--error-color, #c62828) 14%, transparent);
+    }
     .last-outcome-at { opacity: 0.8; margin-inline-start: 0.5em; }
-    .tag { font-size: 0.8em; color: var(--secondary-text-color, #666); }
-    .row-toggle { flex: none; }
     .row-error {
       color: var(--error-color, #c62828);
-      font-size: 0.85em;
-      overflow-wrap: anywhere;
-      margin-block-start: 2px;
+      background: color-mix(in srgb, var(--error-color, #c62828) 14%, transparent);
     }
     .row { cursor: pointer; }
-    .row:focus-visible { outline: 2px solid var(--primary-color, #03a9f4); outline-offset: -2px; }
-    /* Below 600px, .body's children (title, brief, last-outcome,
-       conflict-detail) become direct flex items of .row via
-       display: contents - the same unwrap trick rule-dialog.ts's
-       .advanced class already uses, for the same reason: only that lets
-       .title stay on the row's first line, next to the dot and time,
-       while .brief/.last-outcome/.conflict-detail wrap onto their
-       own full-width lines below. .body itself has no visual box (no
-       padding/border/background), so nothing is lost by unwrapping it. */
+    .row:focus-visible { outline: 2px solid var(--primary-color, #03a9f4); outline-offset: 2px; }
     /* A long press on a touch screen must open OUR menu, not select the
        row's text or pop the browser's own callout. */
     .row { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
@@ -129,11 +175,6 @@ export class ShabbatRuleRow extends LitElement {
     }
     .menu button:hover { background: var(--secondary-background-color, #f4f4f4); }
     .menu .menu-delete { color: var(--error-color, #c62828); }
-    @media (max-width: 599px) {
-      .row { flex-wrap: wrap; row-gap: 4px; }
-      .body { display: contents; }
-      .brief, .last-outcome, .conflict-detail { flex-basis: 100%; }
-    }
   `;
 
   override disconnectedCallback() {
@@ -281,6 +322,7 @@ export class ShabbatRuleRow extends LitElement {
       <div class="row-wrap">
       <div
         class="row ${this.rule.enabled ? '' : 'disabled'}"
+        style=${this.rule.color ? `--rule-color:${this.rule.color}` : ''}
         tabindex="0"
         role="button"
         @click=${() => this._onRowClick()}

@@ -116,7 +116,8 @@ export class ShabbatSchedulerCard extends LitElement {
   private _generation = 0;
 
   static override styles = css`
-    ha-card { padding: 16px; }
+    ha-card { padding: 16px; border-radius: var(--ha-card-border-radius, 16px); }
+    @media (max-width: 599px) { ha-card { padding: 12px; } }
     .title { font-size: 1.1em; font-weight: 600; margin-block-end: 8px; }
     .message { color: var(--secondary-text-color, #666); padding-block: 8px; }
     .notice { color: var(--warning-color, #d9822b); }
@@ -786,6 +787,7 @@ export class ShabbatSchedulerCard extends LitElement {
 
     return html`
       <ha-card
+        dir=${this._language === 'he' ? 'rtl' : 'ltr'}
         @rule-open=${this._onRuleOpen}
         @rule-toggle-enabled=${this._onRuleToggleEnabled}
         @rule-delete=${this._onRuleDelete}

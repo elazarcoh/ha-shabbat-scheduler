@@ -495,10 +495,13 @@ describe('the row-level enable/disable toggle', () => {
 });
 
 describe('shabbat-rule-row mobile layout', () => {
-  it('drops to two lines under 600px: time+dot+title on line 1, the rest stacked', () => {
+  it('is a time | body | switch grid, so long text wraps in its own column', () => {
+    // The old phone layout unwrapped .body (display: contents) into a
+    // wrapping flex row, which put a long title on a line of its own
+    // below the switch. In a grid the body keeps its column at any width.
     const cssText = (ShabbatRuleRow.styles as unknown as { cssText: string }).cssText;
-    expect(cssText).toContain('@media (max-width: 599px)');
-    expect(cssText).toContain('display: contents');
+    expect(cssText).toContain('grid-template-columns: auto minmax(0, 1fr) auto');
+    expect(cssText).not.toContain('display: contents');
   });
 
   describe('row menu', () => {

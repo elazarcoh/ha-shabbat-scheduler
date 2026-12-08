@@ -27,42 +27,66 @@ export class ShabbatDayGroup extends LitElement {
   @property({ attribute: false }) toggleErrors: Record<string, string> = {};
 
   static override styles = css`
+    .day-group { margin-block-start: 20px; }
     .heading {
       display: flex;
       align-items: baseline;
-      gap: 8px;
-      margin-block: 16px 4px;
+      gap: 10px;
+      margin-block-end: 4px;
+      padding-inline: 2px;
+      font-size: 1.15em;
       font-weight: 600;
     }
-    .date { color: var(--secondary-text-color, #666); font-weight: 400; }
+    .date {
+      color: var(--secondary-text-color, #666);
+      font-weight: 400;
+      font-size: 0.75em;
+      font-variant-numeric: tabular-nums;
+    }
     .empty {
       color: var(--secondary-text-color, #666);
       padding-block: 8px;
       padding-inline: 4px;
       font-size: 0.9em;
     }
+    /* Candle lighting / havdalah: the moment the whole block hangs off,
+       so a warm pill rather than one more grey line. */
     .marker {
-      display: flex;
+      display: inline-flex;
       align-items: center;
       gap: 8px;
+      margin-block: 10px 2px;
       padding-block: 6px;
-      padding-inline: 4px;
-      color: var(--secondary-text-color, #666);
+      padding-inline: 12px;
+      border-radius: 999px;
+      background: color-mix(in srgb, var(--amber-color, #ffb300) 16%, transparent);
+      color: var(--primary-text-color, #111);
       font-size: 0.9em;
+      font-weight: 500;
     }
+    .marker .at { font-variant-numeric: tabular-nums; font-weight: 600; }
     .add {
+      display: block;
+      inline-size: 100%;
+      box-sizing: border-box;
       font: inherit;
       font-size: 0.9em;
+      font-weight: 500;
+      margin-block: 8px 4px;
+      padding-block: 10px;
+      border-radius: 14px;
+      border: 1.5px dashed color-mix(in srgb, var(--primary-color, #03a9f4) 55%, transparent);
       background: none;
-      border: none;
       color: var(--primary-color, #03a9f4);
-      padding-block: 6px;
-      padding-inline: 4px;
       cursor: pointer;
+      transition: background 0.15s ease;
     }
+    .add:hover { background: color-mix(in srgb, var(--primary-color, #03a9f4) 10%, transparent); }
     .clone-menu {
       font: inherit; background: none; border: none; cursor: pointer;
-      font-size: 1.1em; margin-inline-start: auto; padding-inline: 4px;
+      color: var(--secondary-text-color, #666);
+      font-size: 1.1em; margin-inline-start: auto; padding-inline: 8px;
+      border-radius: 8px;
     }
   `;
 
@@ -136,7 +160,7 @@ export class ShabbatDayGroup extends LitElement {
               <div class="marker">
                 <span>${marker.kind === 'havdalah' ? '✨' : '🕯️'}</span>
                 <span>${t(this.language, marker.kind)}</span>
-                <span>${clock(marker.at)}</span>
+                <span class="at">${clock(marker.at)}</span>
               </div>
             `
           : nothing}

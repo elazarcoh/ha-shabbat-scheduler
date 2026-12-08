@@ -1072,6 +1072,20 @@ describe('authoring', () => {
     expect(header.language).toBe('he');
   });
 
+  it('lays out right to left when the card is Hebrew and HA is not', async () => {
+    const { hass, send } = fakeHass();
+    const el = await mount(hass);
+    send(state({ language: 'he' }));
+    await el.updateComplete;
+    el.hass = { ...hass, locale: { language: 'en' } };
+    await el.updateComplete;
+    expect(el.shadowRoot!.querySelector('ha-card')!.getAttribute('dir')).toBe('rtl');
+
+    send(state({ language: 'en' }));
+    await el.updateComplete;
+    expect(el.shadowRoot!.querySelector('ha-card')!.getAttribute('dir')).toBe('ltr');
+  });
+
   it('falls back to hass.locale when no override is set', async () => {
     const { hass, send } = fakeHass();
     const el = await mount(hass);

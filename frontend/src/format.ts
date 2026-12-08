@@ -120,10 +120,41 @@ export function ruleBrief(
   const data = { ...(defaults.data ?? {}), ...rule.data };
 
   const parts = [rule.action, describeTarget(target, hass)];
-  for (const value of Object.values(data)) {
-    if (value !== undefined && value !== null) parts.push(String(value));
-  }
+  for (const value of Object.values(data)) parts.push(describeValue(value, hass));
   return parts.filter((part) => part !== '').join(' \u00b7 ');
+}
+
+const ENTITY_ID = /^[a-z0-9_]+\.[a-z0-9_]+$/;
+const BRIEF_LIST_MAX = 3;
+
+/**
+ * One data value as a short piece of a rule's summary line.
+ *
+ * Plain `String(value)` printed `[object Object]` for anything that is not
+ * a scalar - most visibly `scene.apply`, whose `entities` is a map of
+ * entity id -> state. A map keyed by entity ids is named by those
+ * entities, a list by its items, and any other object is left out: the
+ * row is a summary, and the dialog shows the full value.
+ */
+function describeValue(value: unknown, hass: Hass | null): string {
+  if (value === undefined || value === null) return '';
+  const name = (item: unknown) => {
+    const text = String(item);
+    return ENTITY_ID.test(text) ? _RESOLVERS.entity_id(text, hass) : text;
+  };
+  const list = (items: unknown[]) => {
+    const shown = items.slice(0, BRIEF_LIST_MAX).map(name).join(', ');
+    const more = items.length - BRIEF_LIST_MAX;
+    return more > 0 ? `${shown} +${more}` : shown;
+  };
+  if (Array.isArray(value)) {
+    return value.every((item) => typeof item !== 'object') ? list(value) : '';
+  }
+  if (typeof value === 'object') {
+    const keys = Object.keys(value as object);
+    return keys.length && keys.every((key) => ENTITY_ID.test(key)) ? list(keys) : '';
+  }
+  return String(value);
 }
 
 /** One id -> display-name lookup, by the target selector key it answers for. */

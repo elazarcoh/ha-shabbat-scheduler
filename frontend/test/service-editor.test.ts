@@ -166,6 +166,13 @@ describe('shabbat-service-editor', () => {
     }
   });
 
+  it('asks for the stacked layout, so a field never sits beside its label', async () => {
+    // Side by side, a YAML field (scene.apply's entities) is squeezed to a
+    // few characters and pushes the dialog wider than a phone.
+    const el = await render({ action: 'scene.apply' });
+    expect(control(el).narrow).toBe(true);
+  });
+
   it('disables the control when the user cannot write', async () => {
     const el = await render({ disabled: true });
     expect(control(el).disabled).toBe(true);

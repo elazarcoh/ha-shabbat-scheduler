@@ -80,7 +80,13 @@ export class ShabbatServiceEditor extends LitElement {
   @property({ type: Boolean }) disabled = false;
 
   static override styles = css`
-    :host { display: block; }
+    /* \`narrow\` (always on, see render) stacks every label above its
+       field: side by side, a YAML field such as scene.apply's
+       \`entities\` was a few characters wide and the dialog scrolled
+       sideways on a phone. min-inline-size: 0 lets this shrink inside
+       the dialog's flex/grid layout instead of growing it. */
+    :host { display: block; min-inline-size: 0; max-inline-size: 100%; }
+    ha-service-control { display: block; }
   `;
 
   override render() {
@@ -101,6 +107,7 @@ export class ShabbatServiceEditor extends LitElement {
             ? { action: this.action, target: this.target, data: this.data }
             : { action: this.action, data: this.data }}
           .disabled=${this.disabled}
+          .narrow=${true}
           @value-changed=${this._onChange}
         ></ha-service-control>
       </div>

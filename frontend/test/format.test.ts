@@ -189,6 +189,43 @@ describe('ruleBrief', () => {
     expect(brief).toContain('Living Room AC');
     expect(brief).not.toContain('climate.a');
   });
+
+  it('names the entities of a scene.apply map instead of [object Object]', () => {
+    const hass: any = { states: {
+      'light.salon': { state: 'on', attributes: { friendly_name: 'Salon' } },
+    } };
+    const brief = ruleBrief(
+      rule({
+        action: 'scene.apply', target: {},
+        data: { entities: { 'light.salon': 'off', 'switch.plug': { state: 'on' } } },
+      }),
+      {}, hass,
+    );
+    expect(brief).not.toContain('[object Object]');
+    expect(brief).toContain('Salon, switch.plug');
+  });
+
+  it('keeps a long entity list short', () => {
+    const entities = Object.fromEntries(
+      ['a', 'b', 'c', 'd', 'e'].map((id) => [`light.${id}`, 'on']),
+    );
+    const brief = ruleBrief(
+      rule({ action: 'scene.apply', target: {}, data: { entities } }), {},
+    );
+    expect(brief).toContain('light.a, light.b, light.c +2');
+  });
+
+  it('lists a plain array value and drops a shapeless object', () => {
+    const brief = ruleBrief(
+      rule({
+        action: 'x.y', target: {},
+        data: { rgb_color: [255, 0, 0], extra: { nested: { deep: 1 } } },
+      }),
+      {},
+    );
+    expect(brief).toContain('255, 0, 0');
+    expect(brief).not.toContain('[object Object]');
+  });
 });
 
 describe('describeTarget', () => {

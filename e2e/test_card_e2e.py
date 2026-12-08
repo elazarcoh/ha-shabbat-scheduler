@@ -435,12 +435,12 @@ def test_a_preview_profile_shows_no_dates(page, base_url):
     assert all(date.strip() == "" for date in dates), dates
 
 
-# The Cancel button is the only one in `.actions` with no class of its own
-# (see rule-dialog.ts); the others are .delete, .duplicate and .save, and
-# which of them are rendered depends on whether the dialog is a create or
-# an edit. Locating Cancel positionally - `.actions button` first - is
-# therefore right for a create and wrong for an edit.
-CANCEL = ".actions button:not([class])"
+# Cancel has its own `.cancel` class (see rule-dialog.ts). The other
+# buttons in `.actions` - .delete, .duplicate, .run-now, .save - render or
+# not depending on whether the dialog is a create or an edit, so locating
+# Cancel positionally (`.actions button` first) would be right for a
+# create and wrong for an edit.
+CANCEL = ".actions button.cancel"
 
 
 def _open_rule(card, time_text):

@@ -1,6 +1,6 @@
 {
   "note": "Written by `npm run build`. See bundle-manifest.mjs; tests/test_frontend.py re-checks it.",
   "source_files": 17,
-  "sources": "281744d4b9b28de1a0ca486493b874ded93eb51194bdc6469ac53eae1e118b7e",
-  "bundle": "dd159bd9f0db6964be09490ae48d92a0e3bd1e1095d412da495b858b408ef006"
+  "sources": "ee6e93c6407a390b7855684ea6dd40a2a6ae6401e1d819d7286965f85e1c3247",
+  "bundle": "f9a350cfb206cb2ca4c8ea03098ad7c723c6c07f8e1c69c2ff10a280019a04ef"
 }

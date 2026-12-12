@@ -39,6 +39,7 @@ from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers import target as target_helper
 
 from . import target_filter
+from .device_ops import expand_action
 from .models import Rule
 from .rule_schema import RuleValidationError
 
@@ -197,6 +198,10 @@ async def async_validate_rule(hass: HomeAssistant, rule: Rule) -> None:
     validate_target(dict(rule.target))
     validate_action_targets(hass, rule.action, dict(rule.target))
     validate_data_against_target(hass, dict(rule.target), dict(rule.data))
+    if problems := describe_schema_violations(
+        hass, rule.action, dict(rule.target), dict(rule.data)
+    ):
+        raise RuleValidationError(problems[0])
 
     for item in rule.condition:
         try:
@@ -204,3 +209,108 @@ async def async_validate_rule(hass: HomeAssistant, rule: Rule) -> None:
             await condition.async_validate_condition_config(hass, validated)
         except (vol.Invalid, HomeAssistantError) as err:
             raise RuleValidationError(f"condition is not valid: {err}") from err
+
+
+
+# A data key that is not a field of the action is often a feature the
+# device exposes as an entity of its own instead: aux_cloud's "night mode"
+# is `switch.<id>_ac_slp`, "Sleep Mode", not a climate attribute. Each
+# entry lists the words such an entity's id or name may use instead of the
+# key. A key not listed here is looked up by itself.
+_KEY_ALIASES = {
+    "night": ("night", "sleep", "slp"),
+    "night_mode": ("night", "sleep", "slp"),
+    "sleep": ("sleep", "slp", "night"),
+    "sleep_mode": ("sleep", "slp", "night"),
+    "eco": ("eco",),
+    "eco_mode": ("eco",),
+    "display": ("display", "scrdisp", "screen"),
+    "screen": ("display", "scrdisp", "screen"),
+    "child_lock": ("childlock", "child_lock"),
+}
+_SIBLING_DOMAINS = ("switch", "select", "number", "button")
+
+
+def _is_template(value) -> bool:
+    if isinstance(value, str):
+        return "{{" in value or "{%" in value
+    if isinstance(value, dict):
+        return any(_is_template(v) for v in value.values())
+    if isinstance(value, (list, tuple)):
+        return any(_is_template(v) for v in value)
+    return False
+
+
+def _sibling_hint(hass: HomeAssistant, target: dict, key: str) -> str:
+    """" - did you mean switch.x (Sleep Mode)?" when the device has one."""
+    from homeassistant.helpers import entity_registry as er
+
+    words = _KEY_ALIASES.get(key.lower(), (key.lower(),))
+    registry = er.async_get(hass)
+    found: list[str] = []
+    for entity_id in sorted(_resolve_target_entity_ids(hass, target)):
+        entry = registry.async_get(entity_id)
+        if entry is None or entry.device_id is None:
+            continue
+        for sibling in er.async_entries_for_device(registry, entry.device_id):
+            if sibling.domain not in _SIBLING_DOMAINS:
+                continue
+            name = sibling.name or sibling.original_name or ""
+            haystack = f"{sibling.entity_id} {name}".lower()
+            if any(word in haystack for word in words):
+                label = f"{sibling.entity_id} ({name})" if name else sibling.entity_id
+                if label not in found:
+                    found.append(label)
+    if not found:
+        return ""
+    return (
+        f" - it may be a separate entity on the same device: "
+        f"{', '.join(found)}; schedule that as a rule of its own"
+    )
+
+
+def describe_schema_violations(
+    hass: HomeAssistant, action: str, target: dict, data: dict
+) -> list[str]:
+    """Every reason Home Assistant's own schema would refuse this action's data.
+
+    Runs each call `device_ops.expand_action` turns the action into through
+    the validator Home Assistant registered for that service - the same one
+    it applies at fire time - with the target merged in, as
+    `async_call_from_config` does. So a key the service does not take
+    (`night` on `climate.set_temperature`) is caught when the rule is
+    saved, not refused on Shabbat night.
+
+    Not checked, in keeping with this module's docstring: a service that is
+    not registered right now, a service registered without a schema, and
+    any call whose data holds a template (it renders only at fire time).
+    """
+    if "." not in action:
+        return []
+    problems: list[str] = []
+    for call, call_data in expand_action(action, dict(data)):
+        domain, _, service = call.partition(".")
+        registered = hass.services.async_services_for_domain(domain).get(service)
+        schema = getattr(registered, "schema", None)
+        if schema is None or _is_template(call_data):
+            continue
+        try:
+            schema({**call_data, **dict(target)})
+        except Exception as err:  # noqa: BLE001 - voluptuous or probatio
+            for error in getattr(err, "errors", None) or [err]:
+                problems.append(_describe_invalid(hass, call, target, error))
+    return problems
+
+
+def _describe_invalid(hass: HomeAssistant, call: str, target: dict, error) -> str:
+    path = [str(part) for part in getattr(error, "path", []) or []]
+    message = getattr(error, "error_message", None) or str(error)
+    key = path[0] if path else None
+    if key is not None and "extra keys not allowed" in message:
+        return (
+            f"'{key}' is not accepted by {call} (it is not a field of that "
+            f"action){_sibling_hint(hass, target, key)}"
+        )
+    if key is not None:
+        return f"{call}: '{key}' is not valid - {message}"
+    return f"{call}: {message}"

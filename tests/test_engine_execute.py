@@ -282,3 +282,26 @@ def test_the_outcome_keeps_the_reasons_an_action_skipped_an_entity():
          {"outcome": "called", "wrong_targets": [reason]}], at)
     assert record["wrong_targets"] == [reason]
     assert "wrong_targets" not in build_outcome("called", at)
+
+
+async def test_simulate_surfaces_a_key_the_action_does_not_take(hass):
+    """Issue #3: `night` rode on climate.set_temperature and HA refused it.
+
+    Rules saved before the save-time check existed can still carry such a
+    key, so the ▶ test has to say so too - again without calling anything.
+    """
+    from homeassistant.setup import async_setup_component
+
+    assert await async_setup_component(hass, "climate", {})
+    engine = await _engine(hass)
+    rule = Rule(
+        id="r", profile=1, day="erev", time=time(21, 0),
+        action="climate.set_temperature",
+        target={"entity_id": ["climate.kids"]},
+        data={"hvac_mode": "heat", "temperature": 22, "night": True},
+    )
+    results = await engine.async_apply_rule(rule, simulate=True)
+
+    temperature = [r for r in results if r["action"] == "climate.set_temperature"]
+    assert any("night" in p for p in temperature[0]["invalid_data"])
+    assert all("invalid_data" not in r for r in results if r is not temperature[0])

@@ -34,7 +34,7 @@ _DEFAULTS_FIELDS = {"target", "data"}
 # TypeError - and forging it would make the card report "fired" for a rule
 # that never ran, or "blocked" for one that did, which is the precise lie
 # this whole feature exists to make impossible.
-_NEVER_STORED_FIELDS = {"last_outcome"}
+_NEVER_STORED_FIELDS = {"last_outcome", "problems"}
 
 
 class RuleValidationError(ValueError):

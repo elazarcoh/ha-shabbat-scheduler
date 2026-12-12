@@ -237,3 +237,113 @@ async def test_an_action_home_assistant_does_not_describe_is_not_checked(hass):
 async def test_an_area_is_not_checked_at_save_time(hass):
     _takes(hass, "light.turn_on", ["light"])
     await async_validate_rule(hass, _rule(action="light.turn_on", target={"area_id": "salon"}))
+
+
+# --- data keys checked against the service's own schema (issue #3) -------
+
+from homeassistant.helpers import device_registry as dr
+from homeassistant.helpers import entity_registry as er
+from homeassistant.setup import async_setup_component
+from pytest_homeassistant_custom_component.common import MockConfigEntry
+
+from custom_components.shabbat_scheduler.ha_validation import (
+    describe_schema_violations,
+)
+
+KIDS_AC = "climate.kids_ac"
+
+
+@pytest.fixture
+async def climate_services(hass):
+    """The REAL climate services, so the real SET_TEMPERATURE_SCHEMA judges."""
+    assert await async_setup_component(hass, "climate", {})
+    await hass.async_block_till_done()
+
+
+async def test_an_unknown_key_on_set_temperature_is_rejected_naming_it(hass, climate_services):
+    """The 2026-12-11 rule: `night` rode on set_temperature and HA refused it."""
+    with pytest.raises(RuleValidationError) as caught:
+        await async_validate_rule(hass, _rule(
+            target={"entity_id": [KIDS_AC]},
+            data={"hvac_mode": "heat", "temperature": 22, "fan_mode": "silent", "night": True},
+        ))
+    message = str(caught.value)
+    assert "night" in message
+    assert "climate.set_temperature" in message
+
+
+async def test_the_split_keys_are_accepted(hass, climate_services):
+    """hvac_mode and fan_mode are peeled onto their own calls, so they pass."""
+    await async_validate_rule(hass, _rule(
+        target={"entity_id": [KIDS_AC]},
+        data={"hvac_mode": "heat", "temperature": 22, "fan_mode": "silent"},
+    ))
+
+
+async def test_a_mode_only_climate_rule_is_accepted(hass, climate_services):
+    await async_validate_rule(hass, _rule(
+        target={"entity_id": [KIDS_AC]}, data={"hvac_mode": "heat"},
+    ))
+
+
+async def test_a_wrong_value_type_is_rejected(hass, climate_services):
+    with pytest.raises(RuleValidationError, match="temperature"):
+        await async_validate_rule(hass, _rule(
+            target={"entity_id": [KIDS_AC]}, data={"temperature": "warm"},
+        ))
+
+
+async def test_a_service_that_is_not_registered_is_not_checked(hass):
+    """Services come and go with reloads - a missing one is a fire-time question."""
+    await async_validate_rule(hass, _rule(
+        action="nosuch.service", target={}, data={"anything": 1},
+    ))
+
+
+async def test_template_values_are_not_checked(hass, climate_services):
+    """A template renders at fire time; its raw string says nothing about the value."""
+    await async_validate_rule(hass, _rule(
+        target={"entity_id": [KIDS_AC]},
+        data={"temperature": "{{ states('input_number.kids_temp') }}"},
+    ))
+
+
+async def test_describe_lists_every_violation(hass, climate_services):
+    problems = describe_schema_violations(
+        hass, "climate.set_temperature", {"entity_id": [KIDS_AC]},
+        {"temperature": 22, "night": True, "eco": True},
+    )
+    assert len(problems) == 2
+    assert any("night" in p for p in problems)
+    assert any("eco" in p for p in problems)
+
+
+async def test_an_unknown_key_points_at_a_matching_entity_on_the_same_device(hass, climate_services):
+    """aux_cloud's night mode is `switch.<id>_ac_slp`, "Sleep Mode", not a climate field."""
+    entry = MockConfigEntry(domain="aux_cloud")
+    entry.add_to_hass(hass)
+    device = dr.async_get(hass).async_get_or_create(
+        config_entry_id=entry.entry_id, identifiers={("aux_cloud", "kids")},
+    )
+    ents = er.async_get(hass)
+    ents.async_get_or_create(
+        "climate", "aux_cloud", "kids_ac", device_id=device.id,
+        suggested_object_id="kids_ac",
+    )
+    ents.async_get_or_create(
+        "switch", "aux_cloud", "kids_slp", device_id=device.id,
+        suggested_object_id="kids_ac_slp", original_name="Sleep Mode",
+    )
+    ents.async_get_or_create(
+        "switch", "aux_cloud", "kids_lock", device_id=device.id,
+        suggested_object_id="kids_childlock", original_name="Child Lock",
+    )
+
+    problems = describe_schema_violations(
+        hass, "climate.set_temperature", {"entity_id": [KIDS_AC]},
+        {"temperature": 22, "night": True},
+    )
+
+    assert len(problems) == 1
+    assert "switch.kids_ac_slp" in problems[0]
+    assert "switch.kids_childlock" not in problems[0]

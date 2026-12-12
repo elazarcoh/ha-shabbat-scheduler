@@ -44,7 +44,7 @@ from .const import (
 )
 from . import repairs, target_filter
 from .device_ops import expand_action
-from .ha_validation import describe_data_violations
+from .ha_validation import describe_data_violations, describe_schema_violations
 from .models import Block, ResolvedRule, Rule
 from .store import RuleStore
 
@@ -1327,6 +1327,9 @@ class ShabbatEngine:
             # asked for in the first place: a way to be told this without
             # touching the device.
             invalid_data = describe_data_violations(self.hass, target, data)
+            invalid_data += describe_schema_violations(
+                self.hass, action, target, data
+            )
             if invalid_data:
                 result["invalid_data"] = invalid_data
             if wrong:

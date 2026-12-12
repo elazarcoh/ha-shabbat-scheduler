@@ -82,6 +82,9 @@ const STRINGS = {
     // same story from Home Assistant itself, in `detail`, so this line
     // never appears alongside one - see `LastOutcome.invalid_data`.
     outcome_invalid_data: 'would be refused: ',
+    rule_problems: 'Home Assistant will refuse this: ',
+    check_calls: 'Runs as:',
+    check_problems: 'Home Assistant will refuse this rule:',
     run_now_button: 'Run now',
     run_now_simulate: 'Simulate',
     run_now_real: 'Run for real',
@@ -165,6 +168,9 @@ const STRINGS = {
     outcome_no_such_entity: 'אין ישות כזו: ',
     outcome_reached_nothing: 'לא הגיע לאף ישות קיימת',
     outcome_invalid_data: 'היה נדחה: ',
+    rule_problems: 'Home Assistant ידחה את זה: ',
+    check_calls: 'יורץ כ:',
+    check_problems: 'Home Assistant ידחה את הכלל הזה:',
     run_now_button: 'הרצה עכשיו',
     run_now_simulate: 'סימולציה',
     run_now_real: 'הרצה אמיתית',

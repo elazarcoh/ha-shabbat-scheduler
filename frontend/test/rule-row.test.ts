@@ -581,3 +581,25 @@ describe('shabbat-rule-row mobile layout', () => {
     });
   });
 });
+
+describe('shabbat-rule-row problems (issue #3)', () => {
+  it('shows what Home Assistant would refuse, inline', async () => {
+    const el = await render({ rule: rule({
+      problems: ["'night' is not accepted by climate.set_temperature"],
+    }) });
+    const box = el.shadowRoot!.querySelector('.problems');
+    expect(box).not.toBeNull();
+    expect(box!.textContent).toContain("'night' is not accepted");
+    expect(box!.textContent).toContain(t('en', 'rule_problems'));
+  });
+
+  it('shows nothing for a rule with no problems', async () => {
+    const el = await render({ rule: rule({ problems: [] }) });
+    expect(el.shadowRoot!.querySelector('.problems')).toBeNull();
+  });
+
+  it('shows nothing when the server sent no problems field at all', async () => {
+    const el = await render({ rule: rule({}) });
+    expect(el.shadowRoot!.querySelector('.problems')).toBeNull();
+  });
+});

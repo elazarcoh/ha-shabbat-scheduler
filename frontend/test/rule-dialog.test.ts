@@ -725,3 +725,103 @@ describe('shabbat-rule-dialog action editor context', () => {
     expect(service.target).toEqual({ entity_id: ['climate.kids'] });
   });
 });
+
+describe('shabbat-rule-dialog live check (issue #3)', () => {
+  const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+  const checkReply = {
+    calls: [
+      { action: 'climate.set_hvac_mode', data: { hvac_mode: 'heat' } },
+      { action: 'climate.set_temperature', data: { temperature: 22, night: true } },
+    ],
+    problems: ["'night' is not accepted by climate.set_temperature"],
+  };
+
+  async function renderChecked(reply: unknown = checkReply, over: Record<string, unknown> = {}) {
+    const callWS = vi.fn(async (_m: any) => reply);
+    const el = await render({ hass: { states: {}, callWS }, checkDelay: 0, ...over });
+    await flush(); await flush();
+    await el.updateComplete;
+    return { el, callWS };
+  }
+
+  it('asks the server to check the rule as it stands', async () => {
+    const { callWS } = await renderChecked();
+    expect(callWS).toHaveBeenCalledWith({
+      type: 'shabbat_scheduler/rules/check',
+      action: 'climate.set_temperature',
+      target: { entity_id: ['climate.salon'] },
+      data: { temperature: 26 },
+    });
+  });
+
+  it('shows the calls the rule becomes', async () => {
+    const { el } = await renderChecked();
+    const calls = el.shadowRoot!.querySelector('.check-calls')!;
+    expect(calls.textContent).toContain('climate.set_hvac_mode');
+    expect(calls.textContent).toContain('climate.set_temperature');
+  });
+
+  it('shows what Home Assistant would refuse', async () => {
+    const { el } = await renderChecked();
+    const problems = el.shadowRoot!.querySelectorAll('.check-problem');
+    expect(problems).toHaveLength(1);
+    expect(problems[0].textContent).toContain("'night' is not accepted");
+  });
+
+  it('does not show a single call that is just the action itself', async () => {
+    const { el } = await renderChecked({
+      calls: [{ action: 'climate.set_temperature', data: { temperature: 26 } }],
+      problems: [],
+    });
+    expect(el.shadowRoot!.querySelector('.check-calls')).toBeNull();
+    expect(el.shadowRoot!.querySelector('.check-problem')).toBeNull();
+  });
+
+  it('re-checks after the data changes', async () => {
+    const { el, callWS } = await renderChecked();
+    const editor = el.shadowRoot!.querySelector('shabbat-service-editor')!;
+    editor.dispatchEvent(new CustomEvent('service-changed', {
+      detail: { action: 'climate.set_temperature', data: { temperature: 22, night: true } },
+    }));
+    await el.updateComplete; await flush(); await flush();
+    expect(callWS).toHaveBeenLastCalledWith(expect.objectContaining({
+      type: 'shabbat_scheduler/rules/check',
+      data: { temperature: 22, night: true },
+    }));
+  });
+
+  it('stays quiet when the server cannot check (an older backend)', async () => {
+    const callWS = vi.fn(async () => { throw { code: 'unknown_command' }; });
+    const el = await render({ hass: { states: {}, callWS }, checkDelay: 0 });
+    await flush(); await flush(); await el.updateComplete;
+    expect(el.shadowRoot!.querySelector('.check-problem')).toBeNull();
+    expect(el.shadowRoot!.querySelector('.check-calls')).toBeNull();
+  });
+
+  it('does not check a rule with no action yet', async () => {
+    const callWS = vi.fn(async () => checkReply);
+    await render({ rule: null, hass: { states: {}, callWS }, checkDelay: 0 });
+    await flush(); await flush();
+    expect(callWS).not.toHaveBeenCalled();
+  });
+});
+
+describe('shabbat-rule-dialog save error', () => {
+  it('scrolls a refused save into view, away from the Save button at the bottom', async () => {
+    const scrolled = vi.fn();
+    const original = (HTMLElement.prototype as any).scrollIntoView;
+    (HTMLElement.prototype as any).scrollIntoView = scrolled;
+    try {
+      const el = await render();
+      expect(scrolled).not.toHaveBeenCalled();
+      el.error = "'night' is not accepted by climate.set_temperature";
+      await el.updateComplete;
+      expect(scrolled).toHaveBeenCalledTimes(1);
+      el.language = 'he';            // an unrelated update must not scroll again
+      await el.updateComplete;
+      expect(scrolled).toHaveBeenCalledTimes(1);
+    } finally {
+      (HTMLElement.prototype as any).scrollIntoView = original;
+    }
+  });
+});

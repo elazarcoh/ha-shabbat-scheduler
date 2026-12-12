@@ -1,4 +1,5 @@
 import asyncio
+from dataclasses import replace
 from datetime import time
 
 import pytest
@@ -1572,3 +1573,95 @@ async def test_a_client_cannot_forge_a_last_outcome(
     reloaded = RuleStore(hass)
     await reloaded.async_load()
     assert reloaded.last_outcome(rule_id) is None
+
+
+# --- issue #3: data keys the action does not take ------------------------
+
+from homeassistant.setup import async_setup_component as _setup_component
+
+_NIGHT_RULE = Rule(
+    id="kids", profile=1, day="erev", time=time(21, 0),
+    action="climate.set_temperature", target={"entity_id": ["climate.kids"]},
+    data={"hvac_mode": "heat", "temperature": 22, "fan_mode": "silent", "night": True},
+)
+
+
+async def test_a_rule_saved_before_the_check_carries_its_problems(
+    hass, hass_ws_client, setup_scheduler
+):
+    """Rules already in .storage were never checked - the list must flag them."""
+    assert await _setup_component(hass, "climate", {})
+    await setup_scheduler([
+        _NIGHT_RULE,
+        replace(_NIGHT_RULE, id="fine", data={"temperature": 22}),
+    ])
+    client = await hass_ws_client(hass)
+
+    await client.send_json({"id": 1, "type": "shabbat_scheduler/rules/list"})
+    by_id = {r["id"]: r for r in (await client.receive_json())["result"]["rules"]}
+
+    assert any("night" in p for p in by_id["kids"]["problems"])
+    assert by_id["fine"]["problems"] == []
+
+
+async def test_problems_can_be_echoed_back_in_an_update(
+    hass, hass_ws_client, setup_scheduler
+):
+    """Like last_outcome: a server-added field, never refused, never stored."""
+    assert await _setup_component(hass, "climate", {})
+    await setup_scheduler([replace(_NIGHT_RULE, data={"temperature": 22})])
+    client = await hass_ws_client(hass)
+    await client.send_json({"id": 1, "type": "shabbat_scheduler/rules/list"})
+    listed = (await client.receive_json())["result"]["rules"][0]
+    listed.pop("id")
+
+    await client.send_json({
+        "id": 2, "type": "shabbat_scheduler/rules/update", "rule_id": "kids",
+        "changes": {**listed, "name": "renamed"},
+    })
+    msg = await client.receive_json()
+    assert msg["success"], msg.get("error")
+    assert "problems" not in msg["result"]["rule"]
+
+
+async def test_check_previews_the_calls_and_their_problems(
+    hass, hass_ws_client, setup_scheduler
+):
+    assert await _setup_component(hass, "climate", {})
+    await setup_scheduler([])
+    client = await hass_ws_client(hass)
+
+    await client.send_json({
+        "id": 1, "type": "shabbat_scheduler/rules/check",
+        "action": _NIGHT_RULE.action, "target": dict(_NIGHT_RULE.target),
+        "data": dict(_NIGHT_RULE.data),
+    })
+    msg = await client.receive_json()
+    assert msg["success"], msg.get("error")
+    result = msg["result"]
+
+    assert [c["action"] for c in result["calls"]] == [
+        "climate.set_hvac_mode", "climate.set_temperature", "climate.set_fan_mode",
+    ]
+    assert result["calls"][1]["data"] == {"temperature": 22, "night": True}
+    assert any("night" in p for p in result["problems"])
+
+
+async def test_check_of_a_clean_draft_reports_no_problems(
+    hass, hass_ws_client, setup_scheduler
+):
+    assert await _setup_component(hass, "climate", {})
+    await setup_scheduler([])
+    client = await hass_ws_client(hass)
+
+    await client.send_json({
+        "id": 1, "type": "shabbat_scheduler/rules/check",
+        "action": "climate.set_temperature",
+        "target": {"entity_id": ["climate.kids"]},
+        "data": {"temperature": 22},
+    })
+    result = (await client.receive_json())["result"]
+    assert result["problems"] == []
+    assert result["calls"] == [
+        {"action": "climate.set_temperature", "data": {"temperature": 22}},
+    ]

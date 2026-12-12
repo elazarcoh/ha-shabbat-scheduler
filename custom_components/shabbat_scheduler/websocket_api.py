@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import uuid
 from dataclasses import replace
-from datetime import datetime, timedelta
+from datetime import datetime, time, timedelta
 from typing import Any
 
 import voluptuous as vol
@@ -24,6 +24,8 @@ from .block import (
     preview_payload,
     resolve_rules,
 )
+from .device_ops import expand_action
+from .models import Rule
 from .const import DOMAIN, MAX_PROFILE, MIN_PROFILE, SIGNAL_RULES_CHANGED
 from .rule_schema import (
     RuleValidationError,
@@ -95,6 +97,12 @@ def _state_payload(hass: HomeAssistant, data: dict) -> dict:
                 # way back in, so a client can echo a rule it read here
                 # without being refused - and cannot forge a verdict.
                 "last_outcome": store.last_outcome(rule.id),
+                # What Home Assistant would refuse in this rule if it fired
+                # now, defaults merged in as at fire time. Computed, never
+                # stored, for the same reasons as `last_outcome`: rules
+                # saved before the save-time check existed (issue #3) are
+                # flagged in the list instead of failing on Shabbat.
+                "problems": _rule_problems(hass, store.defaults, rule),
             }
             for rule in store.rules
         ],
@@ -113,6 +121,18 @@ def _state_payload(hass: HomeAssistant, data: dict) -> dict:
         # back to `hass.locale.language` when this is absent.
         "language": store.language,
     }
+
+
+def _rule_problems(hass: HomeAssistant, defaults: dict, rule: Rule) -> list[str]:
+    """Everything HA would refuse in `rule`'s data, with the defaults merged in."""
+    merged = merge_defaults(defaults, rule)
+    target, data = dict(merged.target), dict(merged.data)
+    try:
+        return ha_validation.describe_data_violations(
+            hass, target, data
+        ) + ha_validation.describe_schema_violations(hass, merged.action, target, data)
+    except Exception:  # noqa: BLE001 - a check must never break the card's payload
+        return []
 
 
 def _master_entity_id(hass: HomeAssistant, entry_id: str) -> str | None:
@@ -157,6 +177,44 @@ def ws_preview(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
             _resolver(hass),
             msg.get("block_length"),
         ),
+    )
+
+
+@callback
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): "shabbat_scheduler/rules/check",
+        vol.Required("action"): str,
+        vol.Optional("target", default=dict): dict,
+        vol.Optional("data", default=dict): dict,
+    }
+)
+def ws_check(hass: HomeAssistant, connection, msg: dict[str, Any]) -> None:
+    """The rule dialog's live preview of a DRAFT: the calls it becomes, and
+    what Home Assistant would refuse in them. Saves nothing.
+
+    The calls are `device_ops.expand_action`'s, so the card never has to
+    re-implement the climate split to show it. Defaults are merged in as
+    they are at fire time.
+    """
+    data = _entry_data(hass)
+    if data is None:
+        connection.send_error(msg["id"], "not_set_up", "Integration is not set up")
+        return
+    draft = Rule(
+        id="draft", profile=MIN_PROFILE, day="1", time=time(0, 0),
+        action=msg["action"], target=msg["target"], data=msg["data"],
+    )
+    merged = merge_defaults(data["store"].defaults, draft)
+    connection.send_result(
+        msg["id"],
+        {
+            "calls": [
+                {"action": call, "data": call_data}
+                for call, call_data in expand_action(merged.action, dict(merged.data))
+            ],
+            "problems": _rule_problems(hass, data["store"].defaults, draft),
+        },
     )
 
 
@@ -473,6 +531,7 @@ def async_register(hass: HomeAssistant) -> None:
     """Register every websocket command for this integration."""
     websocket_api.async_register_command(hass, ws_list)
     websocket_api.async_register_command(hass, ws_preview)
+    websocket_api.async_register_command(hass, ws_check)
     websocket_api.async_register_command(hass, ws_create)
     websocket_api.async_register_command(hass, ws_update)
     websocket_api.async_register_command(hass, ws_delete)

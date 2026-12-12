@@ -114,7 +114,7 @@ export class ShabbatRuleRow extends LitElement {
     }
     /* Inline and always visible: there is no hover on the wall tablet
        this card is built for, so a tooltip would show nobody anything. */
-    .conflict-detail, .last-outcome, .row-error {
+    .conflict-detail, .last-outcome, .row-error, .problems {
       font-size: 0.8em;
       overflow-wrap: anywhere;
       margin-block-start: 6px;
@@ -140,7 +140,7 @@ export class ShabbatRuleRow extends LitElement {
       background: color-mix(in srgb, var(--error-color, #c62828) 14%, transparent);
     }
     .last-outcome-at { opacity: 0.8; margin-inline-start: 0.5em; }
-    .row-error {
+    .row-error, .problems {
       color: var(--error-color, #c62828);
       background: color-mix(in srgb, var(--error-color, #c62828) 14%, transparent);
     }
@@ -317,6 +317,7 @@ export class ShabbatRuleRow extends LitElement {
     // outcome line on every row of a fresh install would train the reader
     // to skip exactly the line that matters on the one night it appears.
     const outcome = this.rule.last_outcome ?? null;
+    const problems = this.rule.problems ?? [];
     const when = outcome === null ? '' : formatOutcomeAt(outcome.at, this.language);
     return html`
       <div class="row-wrap">
@@ -376,6 +377,14 @@ export class ShabbatRuleRow extends LitElement {
             ? html`<div class="last-outcome ${outcomeIsBad(outcome) ? 'bad' : ''}">
                 <span>${formatOutcome(outcome, this.language)}</span>
                 ${when ? html`<span class="last-outcome-at">${when}</span>` : nothing}
+              </div>`
+            : nothing}
+          ${problems.length
+            ? html`<div class="problems">
+                ${problems.map(
+                  (problem) =>
+                    html`<div>${t(this.language, 'rule_problems')}${problem}</div>`,
+                )}
               </div>`
             : nothing}
           ${conflicts.length

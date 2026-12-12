@@ -39,6 +39,7 @@
         "outcome": "skipped_stale"
       },
       "name": "Salon AC",
+      "problems": [],
       "profile": 1,
       "replay": {
         "enabled": true,
@@ -74,6 +75,7 @@
         "outcome": "skipped_no_replay"
       },
       "name": null,
+      "problems": [],
       "profile": 1,
       "replay": {
         "enabled": false
@@ -100,6 +102,7 @@
         "outcome": "skipped_no_replay"
       },
       "name": null,
+      "problems": [],
       "profile": 1,
       "replay": {
         "enabled": false
@@ -123,6 +126,9 @@
       "id": "day1-disabled",
       "last_outcome": null,
       "name": null,
+      "problems": [
+        "'temperature' is not accepted by switch.turn_off (it is not a field of that action)"
+      ],
       "profile": 1,
       "replay": {
         "enabled": false
@@ -141,6 +147,7 @@
       "id": "p3-day2-on",
       "last_outcome": null,
       "name": null,
+      "problems": [],
       "profile": 3,
       "replay": {
         "enabled": false
@@ -163,6 +170,9 @@
       "id": "p3-day2-off",
       "last_outcome": null,
       "name": null,
+      "problems": [
+        "'temperature' is not accepted by switch.turn_off (it is not a field of that action)"
+      ],
       "profile": 3,
       "replay": {
         "enabled": false

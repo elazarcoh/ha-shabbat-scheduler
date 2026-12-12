@@ -39,6 +39,13 @@ export interface RuleData {
    * some other rule.
    */
   last_outcome: LastOutcome | null;
+  /**
+   * What Home Assistant would refuse in this rule if it fired now - a data
+   * key the action does not take, a value the target does not offer.
+   * Computed by the server on every push, never stored; optional only so
+   * hand-written fixtures need not spell out an empty list.
+   */
+  problems?: string[];
 }
 
 /**

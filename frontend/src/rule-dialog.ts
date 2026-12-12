@@ -10,6 +10,16 @@ import './replay-editor';
 import './service-editor';
 import './target-editor';
 
+interface CheckedCall { action: string; data: Record<string, unknown> }
+
+/** `climate.set_temperature (temperature: 22, night: true)` */
+function formatCall(call: CheckedCall): string {
+  const args = Object.entries(call.data ?? {})
+    .map(([key, value]) => `${key}: ${typeof value === 'string' ? value : JSON.stringify(value)}`)
+    .join(', ');
+  return args ? `${call.action} (${args})` : call.action;
+}
+
 const EMPTY_FORM: RuleFormState = {
   day: 'erev', time: '', action: '', target: {}, data: {}, condition: [],
   replay: { enabled: false }, name: null, icon: null, color: null,
@@ -52,7 +62,19 @@ export class ShabbatRuleDialog extends LitElement {
   @property({ attribute: false }) runNowResult:
     { ruleId: string; results: unknown[]; at: string } | null = null;
 
+  /** Milliseconds to wait after an edit before asking the server to check. */
+  @property({ attribute: false }) checkDelay = 400;
+
   @state() private _form: RuleFormState = EMPTY_FORM;
+  /**
+   * The server's verdict on the action as currently edited
+   * (`shabbat_scheduler/rules/check`): the calls it becomes and what Home
+   * Assistant would refuse in them. null until it answers, and whenever it
+   * cannot - an older backend without the command just shows nothing.
+   */
+  @state() private _check: { calls: CheckedCall[]; problems: string[] } | null = null;
+  private _checkKey: string | null = null;
+  private _checkTimer: ReturnType<typeof setTimeout> | null = null;
   @state() private _advanced = false;
   @state() private _conditionError = false;
   @state() private _runConfirmOpen = false;
@@ -209,6 +231,18 @@ export class ShabbatRuleDialog extends LitElement {
       margin-block: 8px;
       font-size: 0.9em;
     }
+    .check { margin-block-start: 10px; font-size: 0.85em; overflow-wrap: anywhere; }
+    .check-label { font-weight: 500; margin-block-end: 2px; }
+    .check-calls { color: var(--secondary-text-color, #666); }
+    .check-call { font-family: var(--code-font-family, monospace); }
+    .check-problems {
+      margin-block-start: 6px;
+      padding-block: 6px;
+      padding-inline: 10px;
+      border-radius: 10px;
+      color: var(--error-color, #c62828);
+      background: color-mix(in srgb, var(--error-color, #c62828) 12%, transparent);
+    }
     .note { color: var(--secondary-text-color, #666); font-size: 0.85em; margin-block: 8px; }
     /* The wrapper around the advanced fields is load-bearing under this
        repo's pinned lit-html + happy-dom: a template whose root holds
@@ -270,7 +304,83 @@ export class ShabbatRuleDialog extends LitElement {
     }
   }
 
-  override updated() {
+  override disconnectedCallback() {
+    super.disconnectedCallback();
+    if (this._checkTimer !== null) clearTimeout(this._checkTimer);
+    this._checkTimer = null;
+    this._checkKey = null;
+  }
+
+  /**
+   * Ask the server to check the action as it now stands, once the author
+   * pauses. Keyed on the action, target and data alone, so the constant
+   * `hass` pushes never re-ask, and a reply to a stale draft is dropped.
+   */
+  private _scheduleCheck() {
+    const { action, target, data } = this._form;
+    const key = JSON.stringify([action, target, data]);
+    if (key === this._checkKey) return;
+    this._checkKey = key;
+    if (this._checkTimer !== null) clearTimeout(this._checkTimer);
+    this._checkTimer = null;
+    const callWS = this.hass?.callWS;
+    if (!action || typeof callWS !== 'function') {
+      this._check = null;
+      return;
+    }
+    this._checkTimer = setTimeout(async () => {
+      this._checkTimer = null;
+      try {
+        const reply = (await callWS.call(this.hass, {
+          type: 'shabbat_scheduler/rules/check',
+          action, target: target ?? {}, data: data ?? {},
+        })) as { calls?: CheckedCall[]; problems?: string[] } | null;
+        if (this._checkKey !== key) return;
+        this._check = {
+          calls: Array.isArray(reply?.calls) ? reply!.calls : [],
+          problems: Array.isArray(reply?.problems) ? reply!.problems : [],
+        };
+      } catch {
+        if (this._checkKey === key) this._check = null;
+      }
+    }, this.checkDelay);
+  }
+
+  /**
+   * The calls, only when they differ from the action as written - the
+   * climate split is the case worth showing - and the problems, always.
+   */
+  private _renderCheck() {
+    const check = this._check;
+    if (check === null) return nothing;
+    const split = check.calls.length > 1
+      || (check.calls.length === 1 && check.calls[0].action !== this._form.action);
+    if (!split && check.problems.length === 0) return nothing;
+    return html`<div class="check">
+      ${split
+        ? html`<div class="check-calls">
+            <div class="check-label">${t(this.language, 'check_calls')}</div>
+            ${check.calls.map((call) => html`<div class="check-call">→ ${formatCall(call)}</div>`)}
+          </div>`
+        : nothing}
+      ${check.problems.length
+        ? html`<div class="check-problems" role="alert">
+            <div class="check-label">${t(this.language, 'check_problems')}</div>
+            ${check.problems.map((problem) => html`<div class="check-problem">${problem}</div>`)}
+          </div>`
+        : nothing}
+    </div>`;
+  }
+
+  override updated(changed: Map<string, unknown>) {
+    this._scheduleCheck();
+    // A refused save is reported at the top of the scrolling content while
+    // the Save button sits in the footer - on a phone the message would be
+    // a screen away from where the author is looking.
+    if (changed.has('error') && this.error !== null) {
+      const box = this.shadowRoot?.querySelector('.error') as HTMLElement | null;
+      box?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+    }
     // Belt and braces with the per-option `?selected` in `_dayField`: the
     // select's own value is pinned to the form after every render, so
     // whatever order the options were (re)built in, it shows the day a
@@ -557,6 +667,7 @@ export class ShabbatRuleDialog extends LitElement {
               @target-changed=${(event: CustomEvent) =>
                 this._patch({ target: event.detail.value })}
             ></shabbat-target-editor>
+            ${this._renderCheck()}
             </div>
 
             <div class="section">
